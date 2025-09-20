@@ -42,7 +42,9 @@ class CustomLoginView(LoginView):
 
 
 class CustomLogoutView(RedirectView):
-    
+    def get_redirect_url(self, *args, **kwargs):
+        return reverse_lazy('authentication:signin')
+
     def get(self, request, *args, **kwargs):
         if request.user.is_authenticated:
             user_name = request.user.get_full_name() or request.user.email
@@ -109,6 +111,7 @@ class TeacherProfileView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
             
             # Basic exam stats
             total_attempts = exam_submissions.count()
+            allocated_time_minutes = exam.duration_minutes
             
             if total_attempts > 0:
                 # Pass/fail analysis
@@ -117,7 +120,7 @@ class TeacherProfileView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
                 ).count()
                 failed_count = total_attempts - passed_count
                 pass_rate = (passed_count / total_attempts) * 100 if total_attempts > 0 else 0
-                
+
                 # Score statistics
                 avg_score = exam_submissions.aggregate(
                     avg=Avg('percentage')
@@ -127,8 +130,7 @@ class TeacherProfileView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
                 avg_time_taken = exam_submissions.aggregate(
                     avg_time=Avg('time_taken')
                 )['avg_time']
-                
-                allocated_time_minutes = exam.duration_minutes
+
                 avg_time_minutes = 0
                 time_efficiency = 0
                 
@@ -211,7 +213,17 @@ class StudentProfileView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
             student=student,
             is_completed=True
         ).select_related('exam').order_by('-submitted_at')
-        
+
+        total_exams_taken = all_submissions.count()
+
+        passed_count = 0
+        for submission in all_submissions:
+            if submission.percentage is not None and submission.percentage >= submission.exam.passing_percentage:
+                passed_count += 1
+
+        failed_count = total_exams_taken - passed_count
+        pass_rate = (passed_count / total_exams_taken) * 100 if total_exams_taken > 0 else 0
+
         # Calculate average score
         if total_exams_taken > 0:
             avg_score = all_submissions.aggregate(
@@ -223,8 +235,7 @@ class StudentProfileView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
         
         # Get recent exam history (last 10)
         recent_submissions = all_submissions[:10]
-        
-        
+
         # Get performance by exam
         exam_performance = []
         for submission in recent_submissions:
@@ -246,10 +257,14 @@ class StudentProfileView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
         
         context.update({
             'student': student,
+            'total_exams_taken': total_exams_taken,
             'avg_score': avg_score,
             'recent_submissions': recent_submissions,
             'exam_performance': exam_performance,
             'grade_ranges': grade_ranges,
+            'passed_count': passed_count,
+            'failed_count': failed_count,
+            'pass_rate': pass_rate,
         })
         
         return context

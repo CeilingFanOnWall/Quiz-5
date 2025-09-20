@@ -59,6 +59,12 @@ class Exam(models.Model):
         return f"{self.title} - {self.teacher.get_full_name()}"
     
     def clean(self):
+        if self.start_date_time and timezone.is_naive(self.start_date_time):
+            self.start_date_time = timezone.make_aware(self.start_date_time, timezone.get_current_timezone())
+
+        if self.end_date_time and timezone.is_naive(self.end_date_time):
+            self.end_date_time = timezone.make_aware(self.end_date_time, timezone.get_current_timezone())
+
         if self.start_date_time and self.end_date_time:
             if self.start_date_time >= self.end_date_time:
                 raise ValidationError('Start date must be before end date.')

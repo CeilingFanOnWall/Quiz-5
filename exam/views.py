@@ -13,6 +13,7 @@ from django.http import JsonResponse
 import random
 import json
 
+
 from exam.forms import ExamForm
 from .models import (
     Exam, Question, QuestionChoice, AnswerKey, CorrectAnswer, 
@@ -20,10 +21,6 @@ from .models import (
 )
 
 User = get_user_model()
-
-
-
-
 
 class DashboardView(LoginRequiredMixin, ListView):
     template_name = 'exam/dashboard.html'
@@ -173,7 +170,7 @@ class StudentDashboardView(LoginRequiredMixin, ListView):
         
         now = timezone.now()
         user = self.request.user
-        
+
         # Get base queryset for stats (without annotation to avoid duplication)
         base_queryset = Exam.objects.filter(
             Q(access_type='all_students') |
@@ -219,6 +216,9 @@ class ExamCreateView(LoginRequiredMixin, UserPassesTestMixin, CreateView):
     model = Exam
     form_class = ExamForm
     template_name = 'exam/create_exam.html'
+
+    def test_func(self):
+        return self.request.user.is_teacher
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -560,6 +560,9 @@ class StudentExamView(LoginRequiredMixin, UserPassesTestMixin, DetailView):
         context = super().get_context_data(**kwargs)
         exam = self.get_object()
         student = self.request.user
+
+        exam_status = exam.get_status_for_student(student)
+        context['exam_status'] = exam_status
         
         # Get attempt information
         context['attempts_made'] = exam.get_student_attempts(student)
@@ -595,11 +598,11 @@ class StartExamView(LoginRequiredMixin, UserPassesTestMixin, View):
     
     def test_func(self):
         return self.request.user.is_student
-    
+
     def post(self, request, pk):
         exam = get_object_or_404(Exam, pk=pk)
         student = request.user
-        
+
         # Create new submission
         try:
             with transaction.atomic():
@@ -831,3 +834,12 @@ class ExamResultView(LoginRequiredMixin, UserPassesTestMixin, DetailView):
     def handle_no_permission(self):
         messages.error(self.request, 'Access denied.')
         return redirect('exam:dashboard')
+
+def debug_timezone_view(request):
+    """A simple view to debug timezone issues"""
+    current_time = timezone.now()
+    return JsonResponse({
+        'current_time': current_time.isoformat(),
+        'timezone': str(timezone.get_current_timezone()),
+        'utc_offset': current_time.utcoffset().total_seconds() / 3600 if current_time.utcoffset() else 0
+    })
